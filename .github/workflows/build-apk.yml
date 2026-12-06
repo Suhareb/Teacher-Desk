@@ -1,0 +1,44 @@
+
+name: Build Teacher Desk APK
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Teacher Desk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Teacher Desk
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make Gradle executable
+        run: chmod +x gradlew
+
+      - name: Build Teacher Desk APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload Teacher Desk APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Teacher-Desk-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
