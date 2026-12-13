@@ -3,9 +3,9 @@ package android.suhareb.teacher.desk.ui
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.suhareb.teacher.desk.BuildConfig
 import android.suhareb.teacher.desk.data.AppData
 import android.suhareb.teacher.desk.data.Assessment
-import android.suhareb.teacher.desk.data.DEFAULT_ASSESSMENT_TYPES
 import android.suhareb.teacher.desk.data.DataJson
 import android.suhareb.teacher.desk.data.ExamDoc
 import android.suhareb.teacher.desk.data.Lesson
@@ -20,6 +20,10 @@ import android.suhareb.teacher.desk.export.DocBlock
 import android.suhareb.teacher.desk.export.DocxReader
 import android.suhareb.teacher.desk.export.ExamBackup
 import android.suhareb.teacher.desk.logic.MISSED_REMARK
+import android.suhareb.teacher.desk.update.CheckResult
+import android.suhareb.teacher.desk.update.ReleaseInfo
+import android.suhareb.teacher.desk.update.UpdateUi
+import android.suhareb.teacher.desk.update.Updater
 import android.suhareb.teacher.desk.logic.automaticGrade
 import android.suhareb.teacher.desk.logic.fmtNum
 import android.suhareb.teacher.desk.logic.hasScore
@@ -175,8 +179,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- profile ----------
     fun saveProfile(name: String, schools: String, subjects: String, classes: String, types: String) {
-        val s = splitCsv(schools).ifEmpty { listOf("My School") }
-        val t = splitCsv(types).ifEmpty { DEFAULT_ASSESSMENT_TYPES }
+        val s = splitCsv(schools)
+        val t = splitCsv(types)
         mutate { copy(teacher = Teacher(name, s, splitCsv(subjects), splitCsv(classes), t)) }
         tab = Tab.Dashboard
         studentDetailId = null
@@ -190,7 +194,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val student = Student(
             id = DataJson.newId(),
             name = n,
-            school = school.ifBlank { data.teacher.schools.firstOrNull() ?: "My School" },
+            school = school.ifBlank { data.teacher.schools.firstOrNull() ?: "" },
             cls = cls.trim().ifBlank { "General Class" },
             subject = subject.trim().ifBlank { data.teacher.subjects.firstOrNull() ?: "" },
         )
@@ -322,7 +326,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- lessons ----------
     fun addLesson(subject: String, title: String, notes: String, classes: List<String>) {
-        val l = Lesson(DataJson.newId(), subject, title, notes, classes, classes.firstOrNull() ?: "General")
+        val l = Lesson(DataJson.newId(), subject, title, notes, classes, classes.firstOrNull() ?: "")
         mutate { copy(lessons = lessons + l) }
         plannerSubject = subject
     }
@@ -331,7 +335,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val topics = rawTopics.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         if (topics.isEmpty()) return false
         val created = topics.map {
-            Lesson(DataJson.newId(), subject, it, "Bulk added lesson topic.", classes, classes.firstOrNull() ?: "General")
+            Lesson(DataJson.newId(), subject, it, "Bulk added lesson topic.", classes, classes.firstOrNull() ?: "")
         }
         mutate { copy(lessons = lessons + created) }
         plannerSubject = subject
@@ -588,6 +592,77 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             showAlert("TeacherDesk could not clear the selected data. Your existing workspace has been kept.")
         }
+    }
+
+    // ---------- in-app updates (GitHub releases) ----------
+    var updateUi by mutableStateOf<UpdateUi>(UpdateUi.Idle)
+        private set
+    var updatePrompt by mutableStateOf(false)
+        private set
+    private var pendingInfo: ReleaseInfo? = null
+
+    val updatesConfigured: Boolean get() = BuildConfig.GITHUB_REPO.contains("/")
+    val hasPendingUpdate: Boolean get() = pendingInfo != null
+
+    init {
+        // Quiet background check at most every 12 hours.
+        val last = repo.prefs.getLong("last_update_check", 0L)
+        if (updatesConfigured && System.currentTimeMillis() - last > 12L * 60 * 60 * 1000) checkForUpdates(silent = true)
+    }
+
+    fun dismissUpdatePrompt() { updatePrompt = false }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (!updatesConfigured) {
+            if (!silent) updateUi = UpdateUi.Failed("Update checking isn't set up in this build (the GitHub repository is unknown).")
+            return
+        }
+        val current = updateUi
+        if (current is UpdateUi.Checking || current is UpdateUi.Downloading) return
+        viewModelScope.launch {
+            if (!silent) updateUi = UpdateUi.Checking
+            val result = withContext(Dispatchers.IO) { Updater.check(BuildConfig.GITHUB_REPO, BuildConfig.VERSION_NAME) }
+            repo.prefs.edit().putLong("last_update_check", System.currentTimeMillis()).apply()
+            when (result) {
+                is CheckResult.UpToDate -> { if (!silent) updateUi = UpdateUi.UpToDate(result.version) }
+                is CheckResult.Available -> {
+                    pendingInfo = result.info
+                    updateUi = UpdateUi.Available(result.info)
+                    updatePrompt = true
+                }
+                is CheckResult.Failed -> { if (!silent) updateUi = UpdateUi.Failed(result.message) }
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val info = pendingInfo ?: return
+        if (updateUi is UpdateUi.Downloading) return
+        updatePrompt = false
+        updateUi = UpdateUi.Downloading(info, 0L, info.sizeBytes)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { Updater.download(getApplication<Application>(), info) { done, total -> updateUi = UpdateUi.Downloading(info, done, total) } }
+            }
+            result.onSuccess { file ->
+                updateUi = UpdateUi.Ready(info, file)
+                installUpdate()
+            }.onFailure {
+                updateUi = UpdateUi.Failed(it.message ?: "The download failed. Please try again.")
+            }
+        }
+    }
+
+    fun installUpdate() {
+        val ready = updateUi as? UpdateUi.Ready ?: return
+        val app = getApplication<Application>()
+        if (!Updater.canInstall(app)) {
+            Updater.openInstallPermissionSettings(app)
+            toast("Allow “Install unknown apps” for Teacher Desk, then come back and tap Install update.")
+            return
+        }
+        runCatching { Updater.launchInstaller(app, ready.file) }
+            .onFailure { showAlert("Couldn't open the installer: ${it.message ?: it}") }
     }
 
     override fun onCleared() {

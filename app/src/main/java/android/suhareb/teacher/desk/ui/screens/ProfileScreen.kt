@@ -48,9 +48,9 @@ fun ProfileScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AppCard {
-            Text(t.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(t.name.ifBlank { "Your profile" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text("Teacher Profile & Settings", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(name, { name = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, { name = it }, label = { Text("Full Name") }, placeholder = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 schools, { schools = it }, label = { Text("School Name(s) (comma separated)") },
                 supportingText = { Text("You can enter multiple schools separated by commas.") },
@@ -63,6 +63,7 @@ fun ProfileScreen(vm: AppViewModel) {
             OutlinedTextField(
                 types, { types = it }, label = { Text("Assessment Types (comma separated)") },
                 supportingText = { Text("These types become the selectable recommendations when creating an assessment.") },
+                placeholder = { Text("e.g. Class Test, Quiz, Midterm Exam") },
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
@@ -77,6 +78,8 @@ fun ProfileScreen(vm: AppViewModel) {
             SectionTitle("App Help", "Take the guided tour again to refresh your memory on app features.")
             TonalAction("Replay Tutorial", { vm.showTutorial() })
         }
+
+        UpdateCard(vm)
 
         AppCard {
             SectionTitle("Data Backup & Restore", "Export your entire workspace data as a JSON file or restore from a previous backup.")

@@ -12,6 +12,7 @@ import android.suhareb.teacher.desk.ui.screens.PlannerScreen
 import android.suhareb.teacher.desk.ui.screens.ProfileScreen
 import android.suhareb.teacher.desk.ui.screens.RosterScreen
 import android.suhareb.teacher.desk.ui.screens.StudentDetailScreen
+import android.suhareb.teacher.desk.ui.screens.UpdatePromptDialog
 import android.suhareb.teacher.desk.ui.theme.TeacherDeskTheme
 import android.suhareb.teacher.desk.ui.theme.bad
 import android.suhareb.teacher.desk.ui.theme.good
@@ -239,6 +240,7 @@ private fun AppShell(vm: AppViewModel, dark: Boolean, systemDark: Boolean) {
         ConfirmHost(vm.confirmRequest) { vm.dismissConfirm() }
         AlertHost(vm.alertMessage) { vm.dismissAlert() }
         BusyOverlay(vm.busy)
+        UpdatePromptDialog(vm)
         if (vm.tutorialVisible) TutorialDialog(onClose = { vm.closeTutorial() })
     }
 }
