@@ -3,7 +3,6 @@ package android.suhareb.teacher.desk.ui
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.suhareb.teacher.desk.BuildConfig
 import android.suhareb.teacher.desk.data.AppData
 import android.suhareb.teacher.desk.data.Assessment
 import android.suhareb.teacher.desk.data.DataJson
@@ -20,6 +19,7 @@ import android.suhareb.teacher.desk.export.DocBlock
 import android.suhareb.teacher.desk.export.DocxReader
 import android.suhareb.teacher.desk.export.ExamBackup
 import android.suhareb.teacher.desk.logic.MISSED_REMARK
+import android.suhareb.teacher.desk.update.AppInfo
 import android.suhareb.teacher.desk.update.CheckResult
 import android.suhareb.teacher.desk.update.ReleaseInfo
 import android.suhareb.teacher.desk.update.UpdateUi
@@ -601,7 +601,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var pendingInfo: ReleaseInfo? = null
 
-    val updatesConfigured: Boolean get() = BuildConfig.GITHUB_REPO.contains("/")
+    val updatesConfigured: Boolean get() = AppInfo.githubRepo.contains("/")
     val hasPendingUpdate: Boolean get() = pendingInfo != null
 
     init {
@@ -621,7 +621,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (current is UpdateUi.Checking || current is UpdateUi.Downloading) return
         viewModelScope.launch {
             if (!silent) updateUi = UpdateUi.Checking
-            val result = withContext(Dispatchers.IO) { Updater.check(BuildConfig.GITHUB_REPO, BuildConfig.VERSION_NAME) }
+            val result = withContext(Dispatchers.IO) { Updater.check(AppInfo.githubRepo, AppInfo.versionName(getApplication<Application>())) }
             repo.prefs.edit().putLong("last_update_check", System.currentTimeMillis()).apply()
             when (result) {
                 is CheckResult.UpToDate -> { if (!silent) updateUi = UpdateUi.UpToDate(result.version) }

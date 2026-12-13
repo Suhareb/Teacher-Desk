@@ -2,7 +2,7 @@
 
 package android.suhareb.teacher.desk.ui.screens
 
-import android.suhareb.teacher.desk.BuildConfig
+import android.suhareb.teacher.desk.update.AppInfo
 import android.suhareb.teacher.desk.logic.fmtMb
 import android.suhareb.teacher.desk.ui.AppCard
 import android.suhareb.teacher.desk.ui.AppViewModel
@@ -21,14 +21,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /** Profile-screen card for checking GitHub for a newer version and installing it. */
 @Composable
 fun UpdateCard(vm: AppViewModel) {
+    val version = AppInfo.versionName(LocalContext.current)
     AppCard {
-        SectionTitle("App Updates", "Installed version ${BuildConfig.VERSION_NAME}. New versions are published on this app's GitHub Releases page.")
+        SectionTitle("App Updates", "Installed version $version. New versions are published on this app's GitHub Releases page.")
         when (val s = vm.updateUi) {
             is UpdateUi.Idle -> {
                 if (!vm.updatesConfigured) {
